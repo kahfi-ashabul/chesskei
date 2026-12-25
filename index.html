@@ -15,10 +15,18 @@ h1{font-size:1.5rem}
 .w{color:#fff;text-shadow:0 0 2px #000,0 0 2px #000}
 .b{color:#000}
 .sel{box-shadow:inset 0 0 0 4px #e0a100}
-.hint{box-shadow:inset 0 0 0 4px #2b7de9}
+.hint{background-image:radial-gradient(circle,#14241d99 18%,transparent 20%)}
+#wrap{position:relative}
+#arrows{position:absolute;inset:4px;pointer-events:none}
+#tips{list-style:none;padding:0;width:min(92vw,480px)}
+#tips li{color:#fff;border-radius:8px;padding:10px 14px;margin:8px 0;font:18px/1.4 system-ui,sans-serif}
+#tips b{display:block;font-size:14px;letter-spacing:.03em}
+.dot{display:inline-block;width:14px;height:14px;border-radius:50%;margin-right:8px}
 .bar{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0;justify-content:center}
 select,.bar button{font:inherit;padding:8px 12px}
 #log{max-width:480px;line-height:1.6}
+#note{font-size:15px;line-height:1.8;margin-bottom:8px}
+@media (min-width:860px){#note{position:absolute;right:calc(100% + 20px);top:0;width:150px}}
 </style>
 </head>
 <body>
@@ -32,7 +40,7 @@ select,.bar button{font:inherit;padding:8px 12px}
   <button id="undo">Batalkan langkah</button>
   <button id="reset">Main baru</button>
 </div>
-<div id="board"></div>
+<div id="wrap"><div id="board"></div><svg id="arrows" viewBox="0 0 8 8"></svg><div id="note"><b>Urutan saran</b><br>A = paling kuat<br>B = kuat<br>C = sedang<br>D = paling lemah</div></div>
 <ul id="tips"></ul>
 <p id="log"></p>
 
@@ -41,8 +49,9 @@ select,.bar button{font:inherit;padding:8px 12px}
 const game = new Chess();
 const icon = {p:'♟',n:'♞',b:'♝',r:'♜',q:'♛',k:'♚'};
 const $ = id => document.getElementById(id);
-let selected = null, engine, ready = false, thinking = false, queue = [], tips = [];
-const levels = [['Pemula',0],['Menengah',7],['Sulit',14],['Terbaik',20]];
+let side = 'w', selected = null, engine, ready = false, thinking = false, queue = [], tips = [];
+const code = {Terbaik:'A',Sulit:'B',Menengah:'C',Pemula:'D'};
+const levels = [['Pemula',0,'#9b30d9'],['Menengah',7,'#1d6fe0'],['Sulit',14,'#f28c00'],['Terbaik',20,'#e02424']];
 
 function draw(){
   const targets = selected ? game.moves({square:selected,verbose:true}).map(m=>m.to) : [];
@@ -61,7 +70,30 @@ function draw(){
     el.onclick = () => tap(name);
     $('board').appendChild(el);
   });
-  $('tips').innerHTML = tips.map(t=>'<li>'+t+'</li>').join('');
+  const merged = [];
+  tips.slice().reverse().forEach(t=>{
+    const same = merged.find(m=>m.from===t.from && m.to===t.to && m.promotion===t.promotion);
+    if(same) same.labels.push(t.label);
+    else merged.push({...t, labels:[t.label]});
+  });
+  $('tips').innerHTML = merged.map(t=>'<li style="background:'+t.color+(t.color==='#f28c00'?';color:#000':'')+'"><b>'+t.who+t.labels.map(l=>code[l]).join(' + ')+'</b>'+t.text+'</li>').join('');
+  const xy = q => {
+    let x = q.charCodeAt(0)-97, y = 8-Number(q[1]);
+    if(flip){ x = 7-x; y = 7-y; }
+    return [x+.5, y+.5];
+  };
+  $('arrows').innerHTML = merged.slice().reverse().map(t=>{
+    const [x1,y1] = xy(t.from), [x2,y2] = xy(t.to);
+    const a = Math.atan2(y2-y1,x2-x1), w = .1;
+    const pt = (d,off) => (x2-d*Math.cos(a)-off*Math.sin(a))+','+(y2-d*Math.sin(a)+off*Math.cos(a));
+    return '<g opacity=".9" fill="'+t.color+'" stroke="'+t.color+'">' +
+      '<line x1="'+x1+'" y1="'+y1+'" x2="'+pt(.25,0).split(',')[0]+'" y2="'+pt(.25,0).split(',')[1]+'" stroke-width="'+w+'"/>' +
+      '<polygon stroke="none" points="'+pt(0,0)+' '+pt(.3,w+.03)+' '+pt(.3,-w-.03)+'"/>' +
+      '<circle stroke="none" cx="'+x1+'" cy="'+y1+'" r="'+w+'"/></g>' +
+      '<g transform="translate('+(x1+(x2-x1)*.6)+','+(y1+(y2-y1)*.6)+')">' +
+      '<rect x="'+(-.1-.09*t.labels.length)+'" y="-.19" width="'+(.2+.18*t.labels.length)+'" height=".38" rx=".19" fill="'+t.color+'" stroke="#fff" stroke-width=".04"/>' +
+      '<text y=".09" text-anchor="middle" font-family="sans-serif" font-weight="bold" font-size=".26" fill="#fff" stroke="#000" stroke-width=".04" paint-order="stroke">'+t.labels.map(l=>code[l]).join(' ')+'</text></g>';
+  }).join('');
   $('log').textContent = game.pgn();
   if(!ready) return;
   const mine = game.turn()===$('side').value;
@@ -69,7 +101,7 @@ function draw(){
     game.in_checkmate() ? (mine?'Skakmat, lawan menang.':'Skakmat, Anda menang!') :
     game.in_draw() || game.in_stalemate() || game.in_threefold_repetition() ? 'Remis.' :
     thinking ? 'Menghitung saran…' :
-    mine ? 'Giliran Anda. Pilih salah satu saran atau langkah lain.' : 'Masukkan langkah lawan.';
+    mine ? 'Giliran Anda. Pilih salah satu saran atau langkah lain.' : 'Giliran lawan. Panah menunjukkan pilihan lawan; masukkan langkah aslinya.';
 }
 
 function tap(sq){
@@ -85,7 +117,7 @@ function tap(sq){
 
 function advise(){
   tips = []; thinking = false;
-  if(game.turn()===$('side').value && !game.game_over()){
+  if(!game.game_over()){
     thinking = true; queue = levels.slice(); next();
   }
   draw();
@@ -102,7 +134,8 @@ $('undo').onclick = () => {
   game.undo(); selected = null; advise();
 };
 $('reset').onclick = $('side').onchange = () => {
-  if(thinking){ $('side').value = game.turn(); return; }
+  if(thinking){ $('side').value = side; return; }
+  side = $('side').value;
   game.reset(); selected = null; advise();
 };
 
@@ -116,7 +149,10 @@ engine.onmessage = e => {
     const m = msg.split(' ')[1];
     const copy = new Chess(game.fen());
     const move = copy.move({from:m.slice(0,2),to:m.slice(2,4),promotion:m[4]||'q'});
-    tips.push(queue.shift()[0] + ': ' + m.slice(0,2) + ' ke ' + m.slice(2,4) + ' (' + move.san + ')');
+    const [label,,color] = queue.shift();
+    const names = {p:'Pion',n:'Kuda',b:'Gajah',r:'Benteng',q:'Menteri',k:'Raja'};
+    tips.push({from:move.from, to:move.to, promotion:move.promotion, color, label,
+      who: game.turn()===$('side').value?'':'Lawan, ', text: names[move.piece] + ' ' + move.from + ' ke ' + move.to + (move.captured?' (makan '+names[move.captured]+')':'')});
     if(queue.length) next(); else thinking = false;
     draw();
   }
