@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pelatih catur Stockfish</title>
+<style>
+:root{color-scheme:light dark;--bg:#e8ede9;--fg:#14241d}
+@media (prefers-color-scheme:dark){:root{--bg:#14241d;--fg:#e8ede9}}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:Georgia,serif;display:flex;flex-direction:column;align-items:center;padding:16px}
+h1{font-size:1.5rem}
+#board{display:grid;grid-template-columns:repeat(8,1fr);width:min(92vw,480px);aspect-ratio:1;border:4px solid #2f5d48}
+.sq{border:0;padding:0;font-size:min(9vw,46px);line-height:1;aspect-ratio:1;cursor:pointer;background:#e9e4cf}
+.d{background:#5f8a72}
+.w{color:#fff;text-shadow:0 0 2px #000,0 0 2px #000}
+.b{color:#000}
+.sel{box-shadow:inset 0 0 0 4px #e0a100}
+.hint{box-shadow:inset 0 0 0 4px #2b7de9}
+.bar{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0;justify-content:center}
+select,.bar button{font:inherit;padding:8px 12px}
+#log{max-width:480px;line-height:1.6}
+</style>
+</head>
+<body>
+<h1>Pelatih catur Stockfish</h1>
+<div id="status" aria-live="polite">Memuat engine…</div>
+<div class="bar">
+  <select id="side" aria-label="Warna Anda">
+    <option value="w">Saya putih</option>
+    <option value="b">Saya hitam</option>
+  </select>
+  <button id="undo">Batalkan langkah</button>
+  <button id="reset">Main baru</button>
+</div>
+<div id="board"></div>
+<ul id="tips"></ul>
+<p id="log"></p>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+<script>
+const game = new Chess();
+const icon = {p:'♟',n:'♞',b:'♝',r:'♜',q:'♛',k:'♚'};
+const $ = id => document.getElementById(id);
+let selected = null, engine, ready = false, thinking = false, queue = [], tips = [];
+const levels = [['Pemula',0],['Menengah',7],['Sulit',14],['Terbaik',20]];
+
+function draw(){
+  const targets = selected ? game.moves({square:selected,verbose:true}).map(m=>m.to) : [];
+  $('board').innerHTML = '';
+  const flip = $('side').value==='b';
+  const cells = [];
+  game.board().forEach((row,r)=>row.forEach((p,c)=>cells.push({p,r,c})));
+  if(flip) cells.reverse();
+  cells.forEach(({p,r,c})=>{
+    const name = 'abcdefgh'[c] + (8-r);
+    const el = document.createElement('button');
+    el.className = 'sq' + ((r+c)%2?' d':'') + (p?' '+p.color:'') +
+      (name===selected?' sel':'') + (targets.includes(name)?' hint':'');
+    el.textContent = p ? icon[p.type]+'\uFE0E' : '';
+    el.setAttribute('aria-label', name);
+    el.onclick = () => tap(name);
+    $('board').appendChild(el);
+  });
+  $('tips').innerHTML = tips.map(t=>'<li>'+t+'</li>').join('');
+  $('log').textContent = game.pgn();
+  if(!ready) return;
+  const mine = game.turn()===$('side').value;
+  $('status').textContent =
+    game.in_checkmate() ? (mine?'Skakmat, lawan menang.':'Skakmat, Anda menang!') :
+    game.in_draw() || game.in_stalemate() || game.in_threefold_repetition() ? 'Remis.' :
+    thinking ? 'Menghitung saran…' :
+    mine ? 'Giliran Anda. Pilih salah satu saran atau langkah lain.' : 'Masukkan langkah lawan.';
+}
+
+function tap(sq){
+  if(!ready || thinking || game.game_over()) return;
+  if(selected && game.move({from:selected,to:sq,promotion:'q'})){
+    selected = null; advise();
+  } else {
+    const p = game.get(sq);
+    selected = p && p.color===game.turn() ? sq : null;
+    draw();
+  }
+}
+
+function advise(){
+  tips = []; thinking = false;
+  if(game.turn()===$('side').value && !game.game_over()){
+    thinking = true; queue = levels.slice(); next();
+  }
+  draw();
+}
+
+function next(){
+  engine.postMessage('setoption name Skill Level value ' + queue[0][1]);
+  engine.postMessage('position fen ' + game.fen());
+  engine.postMessage('go movetime 800');
+}
+
+$('undo').onclick = () => {
+  if(thinking) return;
+  game.undo(); selected = null; advise();
+};
+$('reset').onclick = $('side').onchange = () => {
+  if(thinking){ $('side').value = game.turn(); return; }
+  game.reset(); selected = null; advise();
+};
+
+const src = 'importScripts("https://cdnjs.cloudflare.com/ajax/libs/stockfish.js/10.0.2/stockfish.js");';
+engine = new Worker(URL.createObjectURL(new Blob([src],{type:'application/javascript'})));
+engine.onerror = () => $('status').textContent = 'Engine gagal dimuat. Periksa internet lalu muat ulang.';
+engine.onmessage = e => {
+  const msg = String(e.data);
+  if(msg==='uciok'){ ready = true; advise(); }
+  if(msg.startsWith('bestmove') && thinking){
+    const m = msg.split(' ')[1];
+    const copy = new Chess(game.fen());
+    const move = copy.move({from:m.slice(0,2),to:m.slice(2,4),promotion:m[4]||'q'});
+    tips.push(queue.shift()[0] + ': ' + m.slice(0,2) + ' ke ' + m.slice(2,4) + ' (' + move.san + ')');
+    if(queue.length) next(); else thinking = false;
+    draw();
+  }
+};
+engine.postMessage('uci');
+draw();
+</script>
+</body>
+</html>
