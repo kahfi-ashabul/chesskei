@@ -68,7 +68,7 @@ const levels = [['Terbaik',20,'#e02424'],['Sulit',14,'#f28c00'],['Menengah',7,'#
 function draw(){
   const targets = selected ? game.moves({square:selected,verbose:true}).map(m=>m.to) : [];
   $('board').innerHTML = '';
-  const flip = $('side').value==='b';
+  const flip = ($('side').value==='b') !== ($('auto').value!=='');
   const cells = [];
   game.board().forEach((row,r)=>row.forEach((p,c)=>cells.push({p,r,c})));
   if(flip) cells.reverse();
