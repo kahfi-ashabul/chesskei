@@ -20,6 +20,7 @@ h1{font-size:1.5rem}
 #arrows{position:absolute;inset:4px;pointer-events:none}
 #tips{list-style:none;padding:0;width:min(92vw,480px)}
 #tips li{color:#fff;border-radius:8px;padding:10px 14px;margin:8px 0;font:18px/1.4 system-ui,sans-serif}
+#tips li{cursor:pointer}
 #tips b{display:block;font-size:14px;letter-spacing:.03em}
 .dot{display:inline-block;width:14px;height:14px;border-radius:50%;margin-right:8px}
 .bar{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0;justify-content:center}
@@ -27,6 +28,8 @@ select,.bar button{font:inherit;padding:8px 12px}
 #log{max-width:480px;line-height:1.6}
 #note{font-size:15px;line-height:1.8;margin-bottom:8px}
 @media (min-width:860px){#note{position:absolute;right:calc(100% + 20px);top:0;width:150px}}
+#board .sq{touch-action:none;user-select:none;-webkit-user-select:none}
+#ghost{position:fixed;pointer-events:none;transform:translate(-50%,-50%);font-size:52px;z-index:20}
 </style>
 </head>
 <body>
@@ -36,6 +39,13 @@ select,.bar button{font:inherit;padding:8px 12px}
   <select id="side" aria-label="Warna Anda">
     <option value="w">Saya putih</option>
     <option value="b">Saya hitam</option>
+  </select>
+  <select id="auto" aria-label="Langkah lawan">
+    <option value="">Lawan: manual</option>
+    <option value="A">Lawan otomatis: A</option>
+    <option value="B">Lawan otomatis: B</option>
+    <option value="C">Lawan otomatis: C</option>
+    <option value="D">Lawan otomatis: D</option>
   </select>
   <button id="undo">Batalkan langkah</button>
   <button id="reset">Main baru</button>
@@ -51,7 +61,9 @@ const icon = {p:'♟',n:'♞',b:'♝',r:'♜',q:'♛',k:'♚'};
 const $ = id => document.getElementById(id);
 let side = 'w', selected = null, engine, ready = false, thinking = false, queue = [], tips = [];
 const code = {Terbaik:'A',Sulit:'B',Menengah:'C',Pemula:'D'};
-const levels = [['Pemula',0,'#9b30d9'],['Menengah',7,'#1d6fe0'],['Sulit',14,'#f28c00'],['Terbaik',20,'#e02424']];
+let skip = 0, timer;
+const isAuto = () => $('auto').value!=='' && game.turn()!==$('side').value;
+const levels = [['Terbaik',20,'#e02424'],['Sulit',14,'#f28c00'],['Menengah',7,'#1d6fe0'],['Pemula',0,'#9b30d9']];
 
 function draw(){
   const targets = selected ? game.moves({square:selected,verbose:true}).map(m=>m.to) : [];
@@ -71,12 +83,21 @@ function draw(){
     $('board').appendChild(el);
   });
   const merged = [];
-  tips.slice().reverse().forEach(t=>{
+  tips.forEach(t=>{
     const same = merged.find(m=>m.from===t.from && m.to===t.to && m.promotion===t.promotion);
     if(same) same.labels.push(t.label);
     else merged.push({...t, labels:[t.label]});
   });
   $('tips').innerHTML = merged.map(t=>'<li style="background:'+t.color+(t.color==='#f28c00'?';color:#000':'')+'"><b>'+t.who+t.labels.map(l=>code[l]).join(' + ')+'</b>'+t.text+'</li>').join('');
+  [...$('tips').children].forEach((li,i)=>{
+    const t = merged[i];
+    li.tabIndex = 0;
+    li.setAttribute('role','button');
+    li.onclick = () => {
+      if(game.move({from:t.from, to:t.to, promotion:t.promotion||'q'})){ selected = null; advise(); }
+    };
+    li.onkeydown = e => { if(e.key==='Enter') li.onclick(); };
+  });
   const xy = q => {
     let x = q.charCodeAt(0)-97, y = 8-Number(q[1]);
     if(flip){ x = 7-x; y = 7-y; }
@@ -100,12 +121,13 @@ function draw(){
   $('status').textContent =
     game.in_checkmate() ? (mine?'Skakmat, lawan menang.':'Skakmat, Anda menang!') :
     game.in_draw() || game.in_stalemate() || game.in_threefold_repetition() ? 'Remis.' :
-    thinking ? 'Menghitung saran…' :
-    mine ? 'Giliran Anda. Pilih salah satu saran atau langkah lain.' : 'Giliran lawan. Panah menunjukkan pilihan lawan; masukkan langkah aslinya.';
+    isAuto() ? 'Lawan (level ' + $('auto').value + ') sedang jalan…' :
+    thinking && !tips.length ? (mine?'Giliran Anda.':'Giliran lawan.') + ' Menghitung A…' :
+    mine ? 'Giliran Anda. Klik saran atau gerakkan bidak sendiri.' : 'Giliran lawan. Klik A–D untuk menjalankannya, atau gerakkan bidak lawan sendiri.';
 }
 
 function tap(sq){
-  if(!ready || thinking || game.game_over()) return;
+  if(!ready || game.game_over() || isAuto()) return;
   if(selected && game.move({from:selected,to:sq,promotion:'q'})){
     selected = null; advise();
   } else {
@@ -116,28 +138,61 @@ function tap(sq){
 }
 
 function advise(){
+  clearTimeout(timer);
+  if(thinking){ engine.postMessage('stop'); skip++; }
   tips = []; thinking = false;
   if(!game.game_over()){
-    thinking = true; queue = levels.slice(); next();
+    thinking = true;
+    queue = isAuto() ? levels.filter(l=>code[l[0]]===$('auto').value) : levels.slice();
+    next();
   }
   draw();
 }
 
 function next(){
+  if(skip) return; // tunggu pencarian lama berhenti
   engine.postMessage('setoption name Skill Level value ' + queue[0][1]);
   engine.postMessage('position fen ' + game.fen());
-  engine.postMessage('go movetime 800');
+  engine.postMessage('go movetime ' + (queue[0][1]===20 ? 600 : 150));
 }
 
+$('auto').onchange = () => { selected = null; advise(); };
 $('undo').onclick = () => {
-  if(thinking) return;
-  game.undo(); selected = null; advise();
+  game.undo();
+  if(isAuto()) game.undo();
+  selected = null; advise();
 };
 $('reset').onclick = $('side').onchange = () => {
-  if(thinking){ $('side').value = side; return; }
   side = $('side').value;
   game.reset(); selected = null; advise();
 };
+
+let drag = null, ghost = null;
+const squareAt = e => document.elementFromPoint(e.clientX,e.clientY)?.closest('#board .sq');
+function endDrag(){ ghost?.remove(); ghost = drag = null; }
+$('board').onpointerdown = e => {
+  const el = e.target.closest('.sq'); if(!el || e.button) return;
+  const p = game.get(el.getAttribute('aria-label'));
+  if(p && p.color===game.turn() && !game.game_over()) drag = {from:el.getAttribute('aria-label'), el};
+};
+document.addEventListener('pointermove', e => {
+  if(!drag) return;
+  if(!ghost){
+    ghost = document.createElement('div');
+    ghost.id = 'ghost';
+    ghost.className = game.turn();
+    ghost.textContent = drag.el.textContent;
+    document.body.appendChild(ghost);
+  }
+  ghost.style.left = e.clientX+'px'; ghost.style.top = e.clientY+'px';
+});
+document.addEventListener('pointerup', e => {
+  if(!drag) return;
+  const from = drag.from, to = squareAt(e)?.getAttribute('aria-label');
+  endDrag();
+  if(to && to!==from){ selected = from; tap(to); }
+});
+document.addEventListener('pointercancel', endDrag);
 
 const src = 'importScripts("https://cdnjs.cloudflare.com/ajax/libs/stockfish.js/10.0.2/stockfish.js");';
 engine = new Worker(URL.createObjectURL(new Blob([src],{type:'application/javascript'})));
@@ -145,10 +200,17 @@ engine.onerror = () => $('status').textContent = 'Engine gagal dimuat. Periksa i
 engine.onmessage = e => {
   const msg = String(e.data);
   if(msg==='uciok'){ ready = true; advise(); }
-  if(msg.startsWith('bestmove') && thinking){
+  if(msg.startsWith('bestmove') && skip){
+    skip--; if(!skip && thinking) next();
+  } else if(msg.startsWith('bestmove') && thinking){
     const m = msg.split(' ')[1];
     const copy = new Chess(game.fen());
     const move = copy.move({from:m.slice(0,2),to:m.slice(2,4),promotion:m[4]||'q'});
+    if(isAuto()){
+      queue = []; thinking = false;
+      timer = setTimeout(()=>{ game.move({from:move.from, to:move.to, promotion:move.promotion||'q'}); selected = null; advise(); }, 400);
+      return;
+    }
     const [label,,color] = queue.shift();
     const names = {p:'Pion',n:'Kuda',b:'Gajah',r:'Benteng',q:'Menteri',k:'Raja'};
     tips.push({from:move.from, to:move.to, promotion:move.promotion, color, label,
