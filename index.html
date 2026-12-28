@@ -32,6 +32,9 @@ select,.bar button{font:inherit;padding:8px 12px}
 #ghost{position:fixed;pointer-events:none;transform:translate(-50%,-50%);font-size:52px;z-index:20}
 .sq.mine{background-color:#f2d94e}
 .sq.theirs{background-color:#b98ad9}
+#chance{width:min(92vw,480px);text-align:center;margin-bottom:8px}
+#meter{height:12px;background:#000;border:1px solid #888;border-radius:6px;overflow:hidden}
+#fill{display:block;height:100%;width:50%;background:#fff;transition:width .3s}
 </style>
 </head>
 <body>
@@ -51,6 +54,7 @@ select,.bar button{font:inherit;padding:8px 12px}
   <button id="undo">Batalkan langkah</button>
   <button id="reset">Main baru</button>
 </div>
+<div id="chance"><div id="pct">Perkiraan: Putih 50 : 50 Hitam</div><div id="meter"><span id="fill"></span></div></div>
 <div id="wrap"><div id="board"></div><svg id="arrows" viewBox="0 0 8 8"></svg><div id="note"><b>Urutan saran</b><br>A = paling kuat<br>B = sedang<br>C = paling lemah<br>🟨 langkah terakhir Anda<br>🟪 langkah terakhir lawan</div></div>
 <ul id="tips"></ul>
 <p id="log"></p>
@@ -62,7 +66,7 @@ const icon = {p:'♟',n:'♞',b:'♝',r:'♜',q:'♛',k:'♚'};
 const $ = id => document.getElementById(id);
 let side = 'w', selected = null, engine, ready = false, thinking = false, queue = [], tips = [];
 const code = {Terbaik:'A',Sedang:'B',Pemula:'C'};
-let skip = 0, timer;
+let skip = 0, timer, win = 50; // dari sudut pandang Anda
 const isAuto = () => $('auto').value!=='' && game.turn()!==$('side').value;
 const levels = [['Terbaik',20,'#e02424'],['Sedang',8,'#f28c00'],['Pemula',0,'#1d6fe0']];
 
@@ -104,6 +108,11 @@ function draw(){
     };
     li.onkeydown = e => { if(e.key==='Enter') li.onclick(); };
   });
+  const me = $('side').value;
+  let w = game.in_checkmate() ? (game.turn()===me?0:100) : game.in_draw()||game.in_stalemate()||game.in_threefold_repetition() ? 50 : win;
+  const white = Math.round(me==='w' ? w : 100-w);
+  $('pct').textContent = 'Perkiraan: Putih ' + white + ' : ' + (100-white) + ' Hitam';
+  $('fill').style.width = white+'%';
   const xy = q => {
     let x = q.charCodeAt(0)-97, y = 8-Number(q[1]);
     if(flip){ x = 7-x; y = 7-y; }
@@ -170,7 +179,7 @@ $('undo').onclick = () => {
 };
 $('reset').onclick = $('side').onchange = () => {
   side = $('side').value;
-  game.reset(); selected = null; advise();
+  win = 50; game.reset(); selected = null; advise();
 };
 
 let drag = null, ghost = null;
@@ -206,6 +215,12 @@ engine.onerror = () => $('status').textContent = 'Engine gagal dimuat. Periksa i
 engine.onmessage = e => {
   const msg = String(e.data);
   if(msg==='uciok'){ ready = true; advise(); }
+  const sc = msg.match(/score (cp|mate) (-?\d+)/);
+  if(sc && thinking && !skip && queue[0] && queue[0][1]===20 && !/bound/.test(msg)){
+    const n = Number(sc[2]);
+    const p = sc[1]==='mate' ? (n>0?100:0) : 100/(1+Math.pow(10,-n/400));
+    win = game.turn()===$('side').value ? p : 100-p;
+  }
   if(msg.startsWith('bestmove') && skip){
     skip--; if(!skip && thinking) next();
   } else if(msg.startsWith('bestmove') && thinking){
