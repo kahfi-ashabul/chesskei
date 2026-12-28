@@ -30,6 +30,8 @@ select,.bar button{font:inherit;padding:8px 12px}
 @media (min-width:860px){#note{position:absolute;right:calc(100% + 20px);top:0;width:150px}}
 #board .sq{touch-action:none;user-select:none;-webkit-user-select:none}
 #ghost{position:fixed;pointer-events:none;transform:translate(-50%,-50%);font-size:52px;z-index:20}
+.sq.mine{background-color:#f2d94e}
+.sq.theirs{background-color:#b98ad9}
 </style>
 </head>
 <body>
@@ -45,12 +47,11 @@ select,.bar button{font:inherit;padding:8px 12px}
     <option value="A">Lawan otomatis: A</option>
     <option value="B">Lawan otomatis: B</option>
     <option value="C">Lawan otomatis: C</option>
-    <option value="D">Lawan otomatis: D</option>
   </select>
   <button id="undo">Batalkan langkah</button>
   <button id="reset">Main baru</button>
 </div>
-<div id="wrap"><div id="board"></div><svg id="arrows" viewBox="0 0 8 8"></svg><div id="note"><b>Urutan saran</b><br>A = paling kuat<br>B = kuat<br>C = sedang<br>D = paling lemah</div></div>
+<div id="wrap"><div id="board"></div><svg id="arrows" viewBox="0 0 8 8"></svg><div id="note"><b>Urutan saran</b><br>A = paling kuat<br>B = sedang<br>C = paling lemah<br>🟨 langkah terakhir Anda<br>🟪 langkah terakhir lawan</div></div>
 <ul id="tips"></ul>
 <p id="log"></p>
 
@@ -60,10 +61,10 @@ const game = new Chess();
 const icon = {p:'♟',n:'♞',b:'♝',r:'♜',q:'♛',k:'♚'};
 const $ = id => document.getElementById(id);
 let side = 'w', selected = null, engine, ready = false, thinking = false, queue = [], tips = [];
-const code = {Terbaik:'A',Sulit:'B',Menengah:'C',Pemula:'D'};
+const code = {Terbaik:'A',Sedang:'B',Pemula:'C'};
 let skip = 0, timer;
 const isAuto = () => $('auto').value!=='' && game.turn()!==$('side').value;
-const levels = [['Terbaik',20,'#e02424'],['Sulit',14,'#f28c00'],['Menengah',7,'#1d6fe0'],['Pemula',0,'#9b30d9']];
+const levels = [['Terbaik',20,'#e02424'],['Sedang',8,'#f28c00'],['Pemula',0,'#1d6fe0']];
 
 function draw(){
   const targets = selected ? game.moves({square:selected,verbose:true}).map(m=>m.to) : [];
@@ -72,10 +73,15 @@ function draw(){
   const cells = [];
   game.board().forEach((row,r)=>row.forEach((p,c)=>cells.push({p,r,c})));
   if(flip) cells.reverse();
+  const last = {};
+  game.history({verbose:true}).slice(-2).forEach(m=>{
+    const cls = m.color===$('side').value ? ' mine' : ' theirs';
+    last[m.from] = last[m.to] = cls;
+  });
   cells.forEach(({p,r,c})=>{
     const name = 'abcdefgh'[c] + (8-r);
     const el = document.createElement('button');
-    el.className = 'sq' + ((r+c)%2?' d':'') + (p?' '+p.color:'') +
+    el.className = 'sq' + (last[name]||'') + ((r+c)%2?' d':'') + (p?' '+p.color:'') +
       (name===selected?' sel':'') + (targets.includes(name)?' hint':'');
     el.textContent = p ? icon[p.type]+'\uFE0E' : '';
     el.setAttribute('aria-label', name);
@@ -123,7 +129,7 @@ function draw(){
     game.in_draw() || game.in_stalemate() || game.in_threefold_repetition() ? 'Remis.' :
     isAuto() ? 'Lawan (level ' + $('auto').value + ') sedang jalan…' :
     thinking && !tips.length ? (mine?'Giliran Anda.':'Giliran lawan.') + ' Menghitung A…' :
-    mine ? 'Giliran Anda. Klik saran atau gerakkan bidak sendiri.' : 'Giliran lawan. Klik A–D untuk menjalankannya, atau gerakkan bidak lawan sendiri.';
+    mine ? 'Giliran Anda. Klik saran atau gerakkan bidak sendiri.' : 'Giliran lawan. Klik A–C untuk menjalankannya, atau gerakkan bidak lawan sendiri.';
 }
 
 function tap(sq){
