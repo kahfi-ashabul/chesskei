@@ -35,18 +35,34 @@ select,.bar button{font:inherit;padding:8px 12px}
 #chance{width:min(92vw,480px);text-align:center;margin-bottom:8px}
 #meter{height:12px;background:#000;border:1px solid #888;border-radius:6px;overflow:hidden}
 #fill{display:block;height:100%;width:50%;background:#fff;transition:width .3s}
+:root{--bg:#262522;--fg:#eeeeee}
+#board{border-color:#8877b7}
+.sq{background-color:#efefef}
+.d{background-color:#8877b7}
+.w{color:#fafafa;text-shadow:0 0 2px #333,0 0 1px #333}
+.b{color:#565656;text-shadow:0 0 1px #222}
+.sq.mine{background-color:#f2d94e}
+.sq.theirs{background-color:#f29db0}
+.bar button{background:#3a3936;color:#eee;border:0;border-radius:8px}
+#chance{display:flex;border:1px solid #888;border-radius:8px;overflow:hidden;font:600 14px/1.9 system-ui,sans-serif}
+#fill{display:block;width:50%;height:auto;background:#fff;color:#000;text-align:left;padding-left:8px;box-sizing:border-box;white-space:nowrap;transition:width .3s}
+#rest{flex:1;background:#000;color:#fff;text-align:right;padding-right:8px;white-space:nowrap}
+#cards,#menu{display:flex;gap:8px;width:min(92vw,480px);margin-top:8px}
+#cards button,#menu button{flex:1;font:15px system-ui,sans-serif;color:#eee;background:#3a3936;border:2px solid transparent;border-radius:12px;padding:8px 4px;cursor:pointer}
+#cards button.on,#menu button.on{border-color:#a996dc;background:#4a4166}
+#cards span{display:block;font-size:26px}
+#cards small,#menu small{display:block;font-size:11px;color:#cfc8e8}
 </style>
 </head>
 <body>
 <h1>Pelatih catur Stockfish</h1>
 <div id="status" aria-live="polite">Memuat engine…</div>
 <div class="bar">
-  <select id="side" aria-label="Warna Anda">
+  <select id="side" hidden>
     <option value="w">Saya putih</option>
     <option value="b">Saya hitam</option>
   </select>
-  <select id="auto" aria-label="Langkah lawan">
-    <option value="">Lawan: manual</option>
+  <select id="auto" hidden>
     <option value="A">Lawan otomatis: A</option>
     <option value="B">Lawan otomatis: B</option>
     <option value="C">Lawan otomatis: C</option>
@@ -54,8 +70,10 @@ select,.bar button{font:inherit;padding:8px 12px}
   <button id="undo">Batalkan langkah</button>
   <button id="reset">Main baru</button>
 </div>
-<div id="chance"><div id="pct">Perkiraan: Putih 50 : 50 Hitam</div><div id="meter"><span id="fill"></span></div></div>
-<div id="wrap"><div id="board"></div><svg id="arrows" viewBox="0 0 8 8"></svg><div id="note"><b>Urutan saran</b><br>A = paling kuat<br>B = sedang<br>C = paling lemah<br>🟨 langkah terakhir Anda<br>🟪 langkah terakhir lawan</div></div>
+<div id="chance"><span id="fill">Putih 50%</span><span id="rest">50% Hitam</span></div>
+<div id="wrap"><div id="board"></div><svg id="arrows" viewBox="0 0 8 8"></svg><div id="note"><b>Urutan saran</b><br>A = paling kuat<br>B = sedang<br>C = paling lemah<br>🟨 langkah terakhir Anda<br>🌸 langkah terakhir lawan</div></div>
+<div id="cards"></div>
+<div id="menu"></div>
 <ul id="tips"></ul>
 <p id="log"></p>
 
@@ -67,13 +85,14 @@ const $ = id => document.getElementById(id);
 let side = 'w', selected = null, engine, ready = false, thinking = false, queue = [], tips = [];
 const code = {Terbaik:'A',Sedang:'B',Pemula:'C'};
 let skip = 0, timer, win = 50; // dari sudut pandang Anda
-const isAuto = () => $('auto').value!=='' && game.turn()!==$('side').value;
+let mode = 0; // 0: saya, 1: lawan, 2: semua
+const isAuto = () => mode!==2 && (game.turn()===$('side').value) === (mode===1);
 const levels = [['Terbaik',20,'#e02424'],['Sedang',8,'#f28c00'],['Pemula',0,'#1d6fe0']];
 
 function draw(){
   const targets = selected ? game.moves({square:selected,verbose:true}).map(m=>m.to) : [];
   $('board').innerHTML = '';
-  const flip = ($('side').value==='b') !== ($('auto').value!=='');
+  const flip = $('side').value==='b';
   const cells = [];
   game.board().forEach((row,r)=>row.forEach((p,c)=>cells.push({p,r,c})));
   if(flip) cells.reverse();
@@ -111,8 +130,9 @@ function draw(){
   const me = $('side').value;
   let w = game.in_checkmate() ? (game.turn()===me?0:100) : game.in_draw()||game.in_stalemate()||game.in_threefold_repetition() ? 50 : win;
   const white = Math.round(me==='w' ? w : 100-w);
-  $('pct').textContent = 'Perkiraan: Putih ' + white + ' : ' + (100-white) + ' Hitam';
-  $('fill').style.width = white+'%';
+  $('fill').textContent = 'Putih ' + white + '%';
+  $('rest').textContent = (100-white) + '% Hitam';
+  $('fill').style.width = Math.min(75, Math.max(25, white))+'%';
   const xy = q => {
     let x = q.charCodeAt(0)-97, y = 8-Number(q[1]);
     if(flip){ x = 7-x; y = 7-y; }
@@ -136,7 +156,7 @@ function draw(){
   $('status').textContent =
     game.in_checkmate() ? (mine?'Skakmat, lawan menang.':'Skakmat, Anda menang!') :
     game.in_draw() || game.in_stalemate() || game.in_threefold_repetition() ? 'Remis.' :
-    isAuto() ? 'Lawan (level ' + $('auto').value + ') sedang jalan…' :
+    isAuto() ? 'Komputer sedang jalan…' :
     thinking && !tips.length ? (mine?'Giliran Anda.':'Giliran lawan.') + ' Menghitung A…' :
     mine ? 'Giliran Anda. Klik saran atau gerakkan bidak sendiri.' : 'Giliran lawan. Klik A–C untuk menjalankannya, atau gerakkan bidak lawan sendiri.';
 }
@@ -208,6 +228,37 @@ document.addEventListener('pointerup', e => {
   if(to && to!==from){ selected = from; tap(to); }
 });
 document.addEventListener('pointercancel', endDrag);
+
+const M = {
+  mode:['Gerak',[['♟','Saya','lawan otomatis'],['♞','Lawan','saya otomatis'],['♜','Semua','manual']]],
+  lv:['Level',[['♛','Kuat','Stockfish penuh'],['♝','Sedang','seimbang'],['♟','Lemah','santai']]],
+  side:['Warna',[['♔','Putih','partai baru'],['♚','Hitam','partai baru']]]
+};
+let open = null;
+const current = k => k==='mode' ? mode : k==='lv' ? 'ABC'.indexOf($('auto').value) : ($('side').value==='w'?0:1);
+function menu(){
+  $('cards').innerHTML = open ? M[open][1].map((o,i)=>'<button data-i="'+i+'" class="'+(current(open)===i?'on':'')+'"><span>'+o[0]+'\uFE0E</span>'+o[1]+'<small>'+o[2]+'</small></button>').join('') : '';
+  $('menu').innerHTML = Object.keys(M).map(k=>'<button data-k="'+k+'" aria-expanded="'+(open===k)+'" class="'+(open===k?'on':'')+'"><small>'+M[k][0]+'</small>'+M[k][1][current(k)][1]+'</button>').join('');
+}
+$('menu').onclick = e => {
+  const k = e.target.closest('button')?.dataset.k;
+  if(k){ open = open===k ? null : k; menu(); }
+};
+$('cards').onclick = e => {
+  const b = e.target.closest('button'); if(!b) return;
+  const i = Number(b.dataset.i), k = open, changed = current(k)!==i;
+  open = null;
+  if(changed){
+    if(k==='side'){
+      side = $('side').value = i?'b':'w';
+      game.reset(); win = 50; selected = null;
+    } else if(k==='mode') mode = i;
+    else $('auto').value = 'ABC'[i];
+    selected = null; if(ready) advise(); else draw();
+  }
+  menu();
+};
+menu();
 
 const src = 'importScripts("https://cdnjs.cloudflare.com/ajax/libs/stockfish.js/10.0.2/stockfish.js");';
 engine = new Worker(URL.createObjectURL(new Blob([src],{type:'application/javascript'})));
