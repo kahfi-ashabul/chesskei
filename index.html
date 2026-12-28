@@ -42,7 +42,7 @@ select,.bar button{font:inherit;padding:8px 12px}
 .w{color:#fafafa;text-shadow:0 0 2px #333,0 0 1px #333}
 .b{color:#565656;text-shadow:0 0 1px #222}
 .sq.mine{background-color:#f2d94e}
-.sq.theirs{background-color:#f29db0}
+.sq.theirs{background-color:#8fd3e8}
 .bar button{background:#3a3936;color:#eee;border:0;border-radius:8px}
 #chance{display:flex;border:1px solid #888;border-radius:8px;overflow:hidden;font:600 14px/1.9 system-ui,sans-serif}
 #fill{display:block;width:50%;height:auto;background:#fff;color:#000;text-align:left;padding-left:8px;box-sizing:border-box;white-space:nowrap;transition:width .3s}
@@ -52,6 +52,7 @@ select,.bar button{font:inherit;padding:8px 12px}
 #cards button.on,#menu button.on{border-color:#a996dc;background:#4a4166}
 #cards span{display:block;font-size:26px}
 #cards small,#menu small{display:block;font-size:11px;color:#cfc8e8}
+.sq.check{background-color:#e5383b}
 </style>
 </head>
 <body>
@@ -71,7 +72,7 @@ select,.bar button{font:inherit;padding:8px 12px}
   <button id="reset">Main baru</button>
 </div>
 <div id="chance"><span id="fill">Putih 50%</span><span id="rest">50% Hitam</span></div>
-<div id="wrap"><div id="board"></div><svg id="arrows" viewBox="0 0 8 8"></svg><div id="note"><b>Urutan saran</b><br>A = paling kuat<br>B = sedang<br>C = paling lemah<br>🟨 langkah terakhir Anda<br>🌸 langkah terakhir lawan</div></div>
+<div id="wrap"><div id="board"></div><svg id="arrows" viewBox="0 0 8 8"></svg><div id="note"><b>Urutan saran</b><br>A = paling kuat<br>B = sedang<br>C = paling lemah<br>🟨 langkah terakhir Anda<br>🟦 langkah terakhir lawan<br>🟥 skak</div></div>
 <div id="cards"></div>
 <div id="menu"></div>
 <ul id="tips"></ul>
@@ -87,7 +88,7 @@ const code = {Terbaik:'A',Sedang:'B',Pemula:'C'};
 let skip = 0, timer, win = 50; // dari sudut pandang Anda
 let mode = 0; // 0: saya, 1: lawan, 2: semua
 const isAuto = () => mode!==2 && (game.turn()===$('side').value) === (mode===1);
-const levels = [['Terbaik',20,'#e02424'],['Sedang',8,'#f28c00'],['Pemula',0,'#1d6fe0']];
+const levels = [['Terbaik',20,'#178a45'],['Sedang',8,'#f28c00'],['Pemula',0,'#1d6fe0']];
 
 function draw(){
   const targets = selected ? game.moves({square:selected,verbose:true}).map(m=>m.to) : [];
@@ -104,7 +105,7 @@ function draw(){
   cells.forEach(({p,r,c})=>{
     const name = 'abcdefgh'[c] + (8-r);
     const el = document.createElement('button');
-    el.className = 'sq' + (last[name]||'') + ((r+c)%2?' d':'') + (p?' '+p.color:'') +
+    el.className = 'sq' + (last[name]||'') + (p && p.type==='k' && p.color===game.turn() && game.in_check() ? ' check' : '') + ((r+c)%2?' d':'') + (p?' '+p.color:'') +
       (name===selected?' sel':'') + (targets.includes(name)?' hint':'');
     el.textContent = p ? icon[p.type]+'\uFE0E' : '';
     el.setAttribute('aria-label', name);
@@ -147,8 +148,8 @@ function draw(){
       '<polygon stroke="none" points="'+pt(0,0)+' '+pt(.3,w+.03)+' '+pt(.3,-w-.03)+'"/>' +
       '<circle stroke="none" cx="'+x1+'" cy="'+y1+'" r="'+w+'"/></g>' +
       '<g transform="translate('+(x1+(x2-x1)*.6)+','+(y1+(y2-y1)*.6)+')">' +
-      '<rect x="'+(-.1-.09*t.labels.length)+'" y="-.19" width="'+(.2+.18*t.labels.length)+'" height=".38" rx=".19" fill="'+t.color+'" stroke="#fff" stroke-width=".04"/>' +
-      '<text y=".09" text-anchor="middle" font-family="sans-serif" font-weight="bold" font-size=".26" fill="#fff" stroke="#000" stroke-width=".04" paint-order="stroke">'+t.labels.map(l=>code[l]).join(' ')+'</text></g>';
+      '<rect x="'+(-.08-.07*t.labels.length)+'" y="-.14" width="'+(.16+.14*t.labels.length)+'" height=".28" rx=".14" fill="'+t.color+'" stroke="#fff" stroke-width=".04"/>' +
+      '<text y=".065" text-anchor="middle" font-family="sans-serif" font-weight="bold" font-size=".19" fill="#fff" stroke="#000" stroke-width=".04" paint-order="stroke">'+t.labels.map(l=>code[l]).join(' ')+'</text></g>';
   }).join('');
   $('log').textContent = game.pgn();
   if(!ready) return;
