@@ -50,10 +50,10 @@ select,.bar button{font:inherit;padding:8px 12px}
 #cards small,#menu small{display:block;font-size:11px;color:#cfc8e8}
 .sq{background-color:#F7F4EA}
 .d{background-color:#7967B5}
-.sq.path{--tint:rgba(255,100,105,.6)}
-.sq.mine{--tint:rgba(50,230,255,.6)}
-.sq.theirs{--tint:rgba(255,165,0,.6)}
-.sq.check{--tint:rgba(255,100,105,.6)}
+.sq.path{--tint:#FF6469}
+.sq.mine{--tint:#32E6FF}
+.sq.theirs{--tint:#FFA500}
+.sq.check{--tint:#FF6469}
 .sq.mine,.sq.theirs,.sq.path,.sq.check{background-image:linear-gradient(var(--tint),var(--tint))}
 .sq.hint{background-image:radial-gradient(circle,#14241d99 18%,transparent 20%),linear-gradient(var(--tint,transparent),var(--tint,transparent))}
 #board{width:min(84vw,480px);border-color:#7967B5}
@@ -61,6 +61,11 @@ select,.bar button{font:inherit;padding:8px 12px}
 .coord{position:absolute;display:flex;justify-content:space-around;align-items:center;font:12px system-ui,sans-serif;pointer-events:none}
 .files{left:4px;right:4px;height:18px}
 .ranks{top:4px;bottom:4px;width:18px;flex-direction:column}
+.sq.mine,.sq.theirs,.sq.path,.sq.check{outline:3px solid;outline-offset:-3px}
+.sq.path{outline-color:#a3141b}
+.sq.mine{outline-color:#00798c}
+.sq.theirs{outline-color:#8a5200}
+.sq.check{outline:5px solid #5c0006;outline-offset:-5px}
 </style>
 </head>
 <body>
