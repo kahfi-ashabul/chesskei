@@ -30,8 +30,6 @@ select,.bar button{font:inherit;padding:8px 12px}
 @media (min-width:860px){#note{position:absolute;right:calc(100% + 20px);top:0;width:150px}}
 #board .sq{touch-action:none;user-select:none;-webkit-user-select:none}
 #ghost{position:fixed;pointer-events:none;transform:translate(-50%,-50%);font-size:52px;z-index:20}
-.sq.mine{background-color:#8fd3e8}
-.sq.theirs{background-color:#b98ad9}
 #chance{width:min(92vw,480px);text-align:center;margin-bottom:8px}
 #meter{height:12px;background:#000;border:1px solid #888;border-radius:6px;overflow:hidden}
 #fill{display:block;height:100%;width:50%;background:#fff;transition:width .3s}
@@ -41,9 +39,6 @@ select,.bar button{font:inherit;padding:8px 12px}
 .d{background-color:#8877b7}
 .w{color:#fafafa;text-shadow:0 0 2px #333,0 0 1px #333}
 .b{color:#565656;text-shadow:0 0 1px #222}
-.sq.mine{background-color:#f2d94e}
-.sq.theirs{background-color:#4a7fd0}
-.sq.theirs.b{text-shadow:0 0 2px #fff,0 0 3px #fff}
 .bar button{background:#3a3936;color:#eee;border:0;border-radius:8px}
 #chance{display:flex;border:1px solid #888;border-radius:8px;overflow:hidden;font:600 14px/1.9 system-ui,sans-serif}
 #fill{display:block;width:50%;height:auto;background:#fff;color:#000;text-align:left;padding-left:8px;box-sizing:border-box;white-space:nowrap;transition:width .3s}
@@ -53,8 +48,19 @@ select,.bar button{font:inherit;padding:8px 12px}
 #cards button.on,#menu button.on{border-color:#a996dc;background:#4a4166}
 #cards span{display:block;font-size:26px}
 #cards small,#menu small{display:block;font-size:11px;color:#cfc8e8}
-.sq.path{box-shadow:inset 0 0 0 4px #ff5fa8}
-.sq.check{background-color:#ff8fc7;box-shadow:inset 0 0 0 5px #5a0f35}
+.sq{background-color:#F7F4EA}
+.d{background-color:#7967B5}
+.sq.path{--tint:rgba(255,100,105,.6)}
+.sq.mine{--tint:rgba(50,230,255,.6)}
+.sq.theirs{--tint:rgba(255,165,0,.6)}
+.sq.check{--tint:rgba(255,100,105,.6)}
+.sq.mine,.sq.theirs,.sq.path,.sq.check{background-image:linear-gradient(var(--tint),var(--tint))}
+.sq.hint{background-image:radial-gradient(circle,#14241d99 18%,transparent 20%),linear-gradient(var(--tint,transparent),var(--tint,transparent))}
+#board{width:min(84vw,480px);border-color:#7967B5}
+#wrap{margin:4px 20px 22px}
+.coord{position:absolute;display:flex;justify-content:space-around;align-items:center;font:12px system-ui,sans-serif;pointer-events:none}
+.files{left:4px;right:4px;height:18px}
+.ranks{top:4px;bottom:4px;width:18px;flex-direction:column}
 </style>
 </head>
 <body>
@@ -74,7 +80,8 @@ select,.bar button{font:inherit;padding:8px 12px}
   <button id="reset">Main baru</button>
 </div>
 <div id="chance"><span id="fill">Putih 50%</span><span id="rest">50% Hitam</span></div>
-<div id="wrap"><div id="board"></div><svg id="arrows" viewBox="0 0 8 8"></svg><div id="note"><b>Urutan saran</b><br>A = paling kuat<br>B = sedang<br>C = paling lemah<br>🟦 langkah terakhir Anda<br>🔵 langkah terakhir lawan (biru tua)<br>🌸 skak dan jalurnya</div></div>
+<div id="wrap"><div id="board"></div><svg id="arrows" viewBox="0 0 8 8"></svg>
+<div class="coord files" style="top:100%"></div><div class="coord ranks" style="right:100%"></div><div class="coord ranks" style="left:100%"></div><div id="note"><b>Urutan saran</b><br>A = paling kuat<br>B = sedang<br>C = paling lemah<br>🟦 langkah terakhir Anda<br>🟧 langkah terakhir lawan<br>🟥 skak dan jalurnya</div></div>
 <div id="menu"></div>
 <div id="cards"></div>
 <ul id="tips"></ul>
@@ -125,6 +132,9 @@ function draw(){
   const targets = selected ? game.moves({square:selected,verbose:true}).map(m=>m.to) : [];
   $('board').innerHTML = '';
   const flip = $('side').value==='b';
+  const order = t => [...(flip ? [...t].reverse().join('') : t)].map(x=>'<span>'+x+'</span>').join('');
+  document.querySelector('.files').innerHTML = order('abcdefgh');
+  document.querySelectorAll('.ranks').forEach(el=>el.innerHTML = order('87654321'));
   const cells = [];
   game.board().forEach((row,r)=>row.forEach((p,c)=>cells.push({p,r,c})));
   if(flip) cells.reverse();
